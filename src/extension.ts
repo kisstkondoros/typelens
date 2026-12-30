@@ -67,9 +67,9 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   class AppConfiguration {
-    private cachedSettings: TypeLensConfiguration;
+    private cachedSettings: TypeLensConfiguration | null = null;
     constructor() {
-      vscode.workspace.onDidChangeConfiguration((e) => {
+      vscode.workspace.onDidChangeConfiguration(() => {
         this.cachedSettings = null;
       });
     }
@@ -84,9 +84,10 @@ export function activate(context: vscode.ExtensionContext) {
       if (!this.cachedSettings) {
         var settings = vscode.workspace.getConfiguration(this.extensionName);
         this.cachedSettings = new TypeLensConfiguration();
+        const dynamicSettings = this.cachedSettings as unknown as Record<string, unknown>;
         for (var propertyName in this.cachedSettings) {
           if (settings.has(propertyName)) {
-            this.cachedSettings[propertyName] = settings.get(propertyName);
+            dynamicSettings[propertyName] = settings.get(propertyName);
           }
         }
       }
@@ -107,7 +108,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   class UnusedDecoration {
     ranges: vscode.Range[] = [];
-    decoration: vscode.TextEditorDecorationType;
+    decoration?: vscode.TextEditorDecorationType;
   }
 
   class TSCodeLensProvider implements CodeLensProvider {
@@ -126,25 +127,25 @@ export function activate(context: vscode.ExtensionContext) {
       var settings = this.config.settings;
       var editor = vscode.window.activeTextEditor;
       if (editor != null) {
-        if (this.unusedDecorations.has(editor.document.uri.fsPath)) {
-          var unusedDecoration: UnusedDecoration = this.unusedDecorations.get(
-            editor.document.uri.fsPath
-          );
-          var decoration = unusedDecoration.decoration;
+        const unusedDecoration = this.unusedDecorations.get(
+          editor.document.uri.fsPath
+        );
+        if (unusedDecoration) {
+          const decoration = unusedDecoration.decoration;
           if (unusedDecoration.ranges.length > 0 && decoration) {
             editor.setDecorations(decoration, unusedDecoration.ranges);
           }
-          decoration.dispose();
-          decoration = null;
+          decoration?.dispose();
+          unusedDecoration.decoration = undefined;
         }
 
         if (settings.decorateunused) {
-          var unusedDecoration = new UnusedDecoration();
+          const nextDecoration = new UnusedDecoration();
           this.unusedDecorations.set(
             editor.document.uri.fsPath,
-            unusedDecoration
+            nextDecoration
           );
-          unusedDecoration.decoration =
+          nextDecoration.decoration =
             vscode.window.createTextEditorDecorationType({
               color: settings.unusedcolor,
             });
@@ -166,7 +167,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     provideCodeLenses(
       document: TextDocument,
-      token: CancellationToken
+      _token: CancellationToken
     ): CodeLens[] | Thenable<CodeLens[]> {
       var settings = this.config.settings;
       this.reinitDecorations();
@@ -177,7 +178,7 @@ export function activate(context: vscode.ExtensionContext) {
         !this.config.typeLensEnabled ||
         settings.skiplanguages.indexOf(document.languageId) > -1
       ) {
-        return;
+        return [];
       }
 
       return commands
@@ -186,7 +187,7 @@ export function activate(context: vscode.ExtensionContext) {
           document.uri
         )
         .then((symbols) => {
-          var usedPositions = [];
+          const usedPositions: Record<number, number> = {};
           symbols = symbols || [];
 
           const flattenedSymbols: {
@@ -216,9 +217,9 @@ export function activate(context: vscode.ExtensionContext) {
 
           return flattenedSymbols
             .filter((symbolInformation) => {
-              var knownInterest: SymbolKind[] = <SymbolKind[]>(
-                SymbolKindInterst[document.languageId]
-              );
+              var knownInterest: SymbolKind[] | undefined = (
+                SymbolKindInterst as Record<string, SymbolKind[]>
+              )[document.languageId];
               if (!knownInterest) {
                 knownInterest = standardSymbolKindSet;
               }
@@ -256,8 +257,8 @@ export function activate(context: vscode.ExtensionContext) {
                 const symbolText = document.getText(range);
                 const documentOffset = document.offsetAt(range.start);
 
-                let leftMatch: Range;
-                let rightMatch: Range;
+                let leftMatch: Range | undefined;
+                let rightMatch: Range | undefined;
 
                 if (symbolText.indexOf(symbolInformation.name) > -1) {
                   const maxOffset = documentOffset + symbolText.length;
@@ -295,19 +296,21 @@ export function activate(context: vscode.ExtensionContext) {
                     }
                   }
                 }
-                let resultingRange;
-                if (leftMatch == null && rightMatch == null) {
+                let resultingRange: Range;
+                if (!leftMatch && !rightMatch) {
                   resultingRange = range;
-                } else if (leftMatch != null && rightMatch == null) {
+                } else if (leftMatch && !rightMatch) {
                   resultingRange = leftMatch;
-                } else if (leftMatch == null && rightMatch != null) {
+                } else if (!leftMatch && rightMatch) {
                   resultingRange = rightMatch;
-                } else {
+                } else if (leftMatch && rightMatch) {
                   resultingRange =
                     documentOffset - document.offsetAt(leftMatch.start) <
                     document.offsetAt(rightMatch.start) - documentOffset
                       ? leftMatch
                       : rightMatch;
+                } else {
+                  resultingRange = range;
                 }
 
                 var position = document.offsetAt(resultingRange.start);
@@ -326,7 +329,7 @@ export function activate(context: vscode.ExtensionContext) {
     }
     resolveCodeLens(
       codeLens: CodeLens,
-      token: CancellationToken
+      _token: CancellationToken
     ): CodeLens | Thenable<CodeLens> {
       if (codeLens instanceof MethodReferenceLens) {
         return commands
@@ -362,7 +365,7 @@ export function activate(context: vscode.ExtensionContext) {
             );
 
             var isSameDocument =
-              codeLens.uri == vscode.window.activeTextEditor.document.uri;
+              codeLens.uri == vscode.window.activeTextEditor?.document.uri;
             var message;
             var amount = nonBlackBoxedLocations.length;
             if (amount == 0) {
@@ -382,10 +385,10 @@ export function activate(context: vscode.ExtensionContext) {
               isSameDocument &&
               settings.decorateunused
             ) {
-              if (this.unusedDecorations.has(codeLens.uri.fsPath)) {
-                var decorationsForFile = this.unusedDecorations.get(
-                  codeLens.uri.fsPath
-                );
+              const decorationsForFile = this.unusedDecorations.get(
+                codeLens.uri.fsPath
+              );
+              if (decorationsForFile) {
                 decorationsForFile.ranges.push(codeLens.range);
                 this.updateDecorations(codeLens.uri);
               }
@@ -438,17 +441,16 @@ export function activate(context: vscode.ExtensionContext) {
             }
           });
       }
+      return codeLens;
     }
     updateDecorations(uri: vscode.Uri) {
-      var isSameDocument = uri == vscode.window.activeTextEditor.document.uri;
-      if (isSameDocument) {
-        if (this.unusedDecorations.has(uri.fsPath)) {
-          var unusedDecoration = this.unusedDecorations.get(uri.fsPath);
-          var decoration = unusedDecoration.decoration;
-          var unusedDecorations = unusedDecoration.ranges;
-          vscode.window.activeTextEditor.setDecorations(
-            decoration,
-            unusedDecorations
+      const editor = vscode.window.activeTextEditor;
+      if (editor && uri == editor.document.uri) {
+        const unusedDecoration = this.unusedDecorations.get(uri.fsPath);
+        if (unusedDecoration?.decoration) {
+          editor.setDecorations(
+            unusedDecoration.decoration,
+            unusedDecoration.ranges
           );
         }
       }
