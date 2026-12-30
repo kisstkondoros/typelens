@@ -1,32 +1,25 @@
 {
   "name": "typelens",
   "displayName": "TypeLens",
-  "icon": "logo.png",
-  "description": "Shows references to TypeScript methods in the form of codelens",
   "version": "1.10.0",
-  "publisher": "kisstkondoros",
-  "author": "Tamas Kiss",
+  "description": "Shows references to TypeScript methods in the form of codelens",
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "javascript",
+    "less",
+    "references",
+    "scss",
+    "typescript"
+  ],
   "license": "MIT",
+  "author": "Tamas Kiss",
   "repository": {
     "type": "git",
     "url": "https://github.com/kisstkondoros/typelens.git"
   },
-  "engines": {
-    "vscode": "^1.73.0"
-  },
-  "keywords": [
-    "references",
-    "typescript",
-    "javascript",
-    "scss",
-    "less"
-  ],
-  "categories": [
-    "Other"
-  ],
-  "activationEvents": [
-    "*"
-  ],
+  "publisher": "kisstkondoros",
   "main": "./dist/extension",
   "scripts": {
     "vscode:prepublish": "pnpm run check && pnpm run build",
@@ -35,6 +28,19 @@
     "format:check": "oxfmt --check",
     "build": "tsdown",
     "watch": "tsdown --watch"
+  },
+  "dependencies": {
+    "minimatch": "^11.0.13"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.150.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "tsconfig-paths": "^4.2.0",
+    "tsdown": "^0.23.10",
+    "typescript": "7.1.2"
   },
   "contributes": {
     "commands": [
@@ -143,17 +149,11 @@
       }
     }
   },
-  "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/vscode": "^1.150.0",
-    "oxfmt": "^0.84.0",
-    "oxlint": "^1.99.0",
-    "oxlint-tsgolint": "^7.1.2000",
-    "tsconfig-paths": "^4.2.0",
-    "tsdown": "^0.23.10",
-    "typescript": "7.1.2"
-  },
-  "dependencies": {
-    "minimatch": "^11.0.13"
+  "activationEvents": [
+    "*"
+  ],
+  "icon": "logo.png",
+  "engines": {
+    "vscode": "^1.73.0"
   }
 }

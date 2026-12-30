@@ -100,7 +100,7 @@ export function activate(context: vscode.ExtensionContext) {
       range: Range,
       public uri: vscode.Uri,
       public name: string,
-      command?: Command
+      command?: Command,
     ) {
       super(range, command);
     }
@@ -114,10 +114,7 @@ export function activate(context: vscode.ExtensionContext) {
   class TSCodeLensProvider implements CodeLensProvider {
     config: AppConfiguration;
 
-    private unusedDecorations: Map<string, UnusedDecoration> = new Map<
-      string,
-      UnusedDecoration
-    >();
+    private unusedDecorations: Map<string, UnusedDecoration> = new Map<string, UnusedDecoration>();
 
     constructor() {
       this.config = new AppConfiguration();
@@ -127,9 +124,7 @@ export function activate(context: vscode.ExtensionContext) {
       var settings = this.config.settings;
       var editor = vscode.window.activeTextEditor;
       if (editor != null) {
-        const unusedDecoration = this.unusedDecorations.get(
-          editor.document.uri.fsPath
-        );
+        const unusedDecoration = this.unusedDecorations.get(editor.document.uri.fsPath);
         if (unusedDecoration) {
           const decoration = unusedDecoration.decoration;
           if (unusedDecoration.ranges.length > 0 && decoration) {
@@ -141,20 +136,14 @@ export function activate(context: vscode.ExtensionContext) {
 
         if (settings.decorateunused) {
           const nextDecoration = new UnusedDecoration();
-          this.unusedDecorations.set(
-            editor.document.uri.fsPath,
-            nextDecoration
-          );
-          nextDecoration.decoration =
-            vscode.window.createTextEditorDecorationType({
-              color: settings.unusedcolor,
-            });
+          this.unusedDecorations.set(editor.document.uri.fsPath, nextDecoration);
+          nextDecoration.decoration = vscode.window.createTextEditorDecorationType({
+            color: settings.unusedcolor,
+          });
         }
       }
     }
-    isDocumentSymbol(
-      symbol: SymbolInformation | DocumentSymbol
-    ): symbol is DocumentSymbol {
+    isDocumentSymbol(symbol: SymbolInformation | DocumentSymbol): symbol is DocumentSymbol {
       return (symbol as DocumentSymbol).children != null;
     }
 
@@ -167,7 +156,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     provideCodeLenses(
       document: TextDocument,
-      _token: CancellationToken
+      _token: CancellationToken,
     ): CodeLens[] | Thenable<CodeLens[]> {
       var settings = this.config.settings;
       this.reinitDecorations();
@@ -184,7 +173,7 @@ export function activate(context: vscode.ExtensionContext) {
       return commands
         .executeCommand<SymbolInformation[] | DocumentSymbol[]>(
           "vscode.executeDocumentSymbolProvider",
-          document.uri
+          document.uri,
         )
         .then((symbols) => {
           const usedPositions: Record<number, number> = {};
@@ -224,8 +213,7 @@ export function activate(context: vscode.ExtensionContext) {
                 knownInterest = standardSymbolKindSet;
               }
 
-              const isKnownInterest =
-                knownInterest.indexOf(symbolInformation.kind) > -1;
+              const isKnownInterest = knownInterest.indexOf(symbolInformation.kind) > -1;
               if (!isKnownInterest) return;
 
               const isSymbolKindAllowed =
@@ -249,9 +237,7 @@ export function activate(context: vscode.ExtensionContext) {
                 symbolInformation.name == "<unknown>" ||
                 symbolInformation.name == "<function>" ||
                 symbolInformation.name.endsWith(" callback") ||
-                this.config.settings.ignorelist.indexOf(
-                  symbolInformation.name
-                ) > -1;
+                this.config.settings.ignorelist.indexOf(symbolInformation.name) > -1;
 
               if (!isUnsupportedSymbol && range) {
                 const symbolText = document.getText(range);
@@ -266,10 +252,7 @@ export function activate(context: vscode.ExtensionContext) {
                   while (lookupOffset < maxOffset) {
                     const start = document.positionAt(lookupOffset);
                     const wordRange = document.getWordRangeAtPosition(start);
-                    if (
-                      wordRange &&
-                      document.getText(wordRange) == symbolInformation.name
-                    ) {
+                    if (wordRange && document.getText(wordRange) == symbolInformation.name) {
                       rightMatch = wordRange;
                       break;
                     } else {
@@ -277,18 +260,12 @@ export function activate(context: vscode.ExtensionContext) {
                     }
                   }
                 } else {
-                  const minOffset = Math.max(
-                    documentOffset - symbolText.length,
-                    0
-                  );
+                  const minOffset = Math.max(documentOffset - symbolText.length, 0);
                   let lookupOffset = documentOffset;
                   while (lookupOffset > minOffset) {
                     const start = document.positionAt(lookupOffset);
                     const wordRange = document.getWordRangeAtPosition(start);
-                    if (
-                      wordRange &&
-                      document.getText(wordRange) == symbolInformation.name
-                    ) {
+                    if (wordRange && document.getText(wordRange) == symbolInformation.name) {
                       leftMatch = wordRange;
                       break;
                     } else {
@@ -319,7 +296,7 @@ export function activate(context: vscode.ExtensionContext) {
                   return new MethodReferenceLens(
                     resultingRange,
                     document.uri,
-                    symbolInformation.name
+                    symbolInformation.name,
                   );
                 }
               }
@@ -327,45 +304,35 @@ export function activate(context: vscode.ExtensionContext) {
             .filter((item) => item != null);
         });
     }
-    resolveCodeLens(
-      codeLens: CodeLens,
-      _token: CancellationToken
-    ): CodeLens | Thenable<CodeLens> {
+    resolveCodeLens(codeLens: CodeLens, _token: CancellationToken): CodeLens | Thenable<CodeLens> {
       if (codeLens instanceof MethodReferenceLens) {
         return commands
           .executeCommand<Location[]>(
             "vscode.executeReferenceProvider",
             codeLens.uri,
-            codeLens.range.start
+            codeLens.range.start,
           )
           .then((locations) => {
             var settings = this.config.settings;
             var filteredLocations = locations;
             if (settings.excludeself) {
               filteredLocations = locations.filter((location) => {
-                const isSameDocument =
-                  codeLens.uri.toString() == location.uri.toString();
-                const isLocationOverlaps = codeLens.range.contains(
-                  location.range
-                );
-                const overlapsWithOriginalSymbol =
-                  isSameDocument && isLocationOverlaps;
+                const isSameDocument = codeLens.uri.toString() == location.uri.toString();
+                const isLocationOverlaps = codeLens.range.contains(location.range);
+                const overlapsWithOriginalSymbol = isSameDocument && isLocationOverlaps;
                 return !overlapsWithOriginalSymbol;
               });
             }
 
             const blackboxList = this.config.settings.blackbox || [];
-            const nonBlackBoxedLocations = filteredLocations.filter(
-              (location) => {
-                const fileName = location.uri.path;
-                return !blackboxList.some((pattern) => {
-                  return new Minimatch(pattern).match(fileName);
-                });
-              }
-            );
+            const nonBlackBoxedLocations = filteredLocations.filter((location) => {
+              const fileName = location.uri.path;
+              return !blackboxList.some((pattern) => {
+                return new Minimatch(pattern).match(fileName);
+              });
+            });
 
-            var isSameDocument =
-              codeLens.uri == vscode.window.activeTextEditor?.document.uri;
+            var isSameDocument = codeLens.uri == vscode.window.activeTextEditor?.document.uri;
             var message;
             var amount = nonBlackBoxedLocations.length;
             if (amount == 0) {
@@ -385,9 +352,7 @@ export function activate(context: vscode.ExtensionContext) {
               isSameDocument &&
               settings.decorateunused
             ) {
-              const decorationsForFile = this.unusedDecorations.get(
-                codeLens.uri.fsPath
-              );
+              const decorationsForFile = this.unusedDecorations.get(codeLens.uri.fsPath);
               if (decorationsForFile) {
                 decorationsForFile.ranges.push(codeLens.range);
                 this.updateDecorations(codeLens.uri);
@@ -399,12 +364,12 @@ export function activate(context: vscode.ExtensionContext) {
                   codeLens.range.start.line,
                   codeLens.range.start.character,
                   codeLens.range.start.line,
-                  90000
+                  90000,
                 ),
                 {
                   command: "",
                   title: settings.blackboxTitle,
-                }
+                },
               );
             } else if (amount > 0) {
               return new CodeLens(
@@ -412,17 +377,13 @@ export function activate(context: vscode.ExtensionContext) {
                   codeLens.range.start.line,
                   codeLens.range.start.character,
                   codeLens.range.start.line,
-                  90000
+                  90000,
                 ),
                 {
                   command: "editor.action.showReferences",
                   title: message,
-                  arguments: [
-                    codeLens.uri,
-                    codeLens.range.start,
-                    nonBlackBoxedLocations,
-                  ],
-                }
+                  arguments: [codeLens.uri, codeLens.range.start, nonBlackBoxedLocations],
+                },
               );
             } else {
               return new CodeLens(
@@ -430,13 +391,13 @@ export function activate(context: vscode.ExtensionContext) {
                   codeLens.range.start.line,
                   codeLens.range.start.character,
                   codeLens.range.start.line,
-                  90000
+                  90000,
                 ),
                 {
                   command: "editor.action.findReferences",
                   title: message,
                   arguments: [codeLens.uri, codeLens.range.start],
-                }
+                },
               );
             }
           });
@@ -448,10 +409,7 @@ export function activate(context: vscode.ExtensionContext) {
       if (editor && uri == editor.document.uri) {
         const unusedDecoration = this.unusedDecorations.get(uri.fsPath);
         if (unusedDecoration?.decoration) {
-          editor.setDecorations(
-            unusedDecoration.decoration,
-            unusedDecoration.ranges
-          );
+          editor.setDecorations(unusedDecoration.decoration, unusedDecoration.ranges);
         }
       }
     }
@@ -473,7 +431,7 @@ export function activate(context: vscode.ExtensionContext) {
     commands.registerCommand("typelens.toggle", () => {
       provider.config.typeLensEnabled = !provider.config.typeLensEnabled;
       triggerCodeLensComputation();
-    })
+    }),
   );
   disposables.push(vscode.languages.registerCodeLensProvider(["*"], provider));
   disposables.push(
@@ -481,6 +439,6 @@ export function activate(context: vscode.ExtensionContext) {
       if (editor) {
         provider.updateDecorations(editor.document.uri);
       }
-    })
+    }),
   );
 }
