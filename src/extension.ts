@@ -100,6 +100,7 @@ export function activate(context: vscode.ExtensionContext) {
       range: Range,
       public uri: vscode.Uri,
       public name: string,
+      public selfRanges: Range[] = [range],
       command?: Command,
     ) {
       super(range, command);
@@ -179,32 +180,40 @@ export function activate(context: vscode.ExtensionContext) {
           const usedPositions: Record<number, number> = {};
           symbols = symbols || [];
 
-          const flattenedSymbols: {
+          const peerRanges = new Map<string, Range[]>();
+          const flatItems: {
             kind: SymbolKind;
             name: string;
             range: Range;
+            target: Range;
+            scope: string;
           }[] = [];
-          const walk = (p: DocumentSymbol) => {
-            (p.children || []).forEach((p) => walk(p as any));
-            flattenedSymbols.push(p);
+          const visit = (node: DocumentSymbol, scope: string, nodeId: string) => {
+            const target = node.selectionRange ?? node.range;
+            if (node.kind === SymbolKind.Property) {
+              const key = `${scope}:${node.name}`;
+              peerRanges.set(key, [...(peerRanges.get(key) ?? []), target]);
+            }
+            (node.children || []).forEach((child, idx) => visit(child, nodeId, `${nodeId}.${idx}`));
+            flatItems.push({ kind: node.kind, name: node.name, range: node.range, target, scope });
           };
 
           for (let i = 0; i < symbols.length; i++) {
             const symbol = symbols[i];
             if (this.isDocumentSymbol(symbol)) {
-              walk(symbol);
-            } else {
-              if (symbol.location) {
-                flattenedSymbols.push({
-                  kind: symbol.kind,
-                  name: symbol.name,
-                  range: symbol.location.range,
-                });
-              }
+              visit(symbol, "root", `${i}`);
+            } else if (symbol.location) {
+              flatItems.push({
+                kind: symbol.kind,
+                name: symbol.name,
+                range: symbol.location.range,
+                target: symbol.location.range,
+                scope: "root",
+              });
             }
           }
 
-          return flattenedSymbols
+          return flatItems
             .filter((symbolInformation) => {
               var knownInterest: SymbolKind[] | undefined = (
                 SymbolKindInterst as Record<string, SymbolKind[]>
@@ -240,63 +249,18 @@ export function activate(context: vscode.ExtensionContext) {
                 this.config.settings.ignorelist.indexOf(symbolInformation.name) > -1;
 
               if (!isUnsupportedSymbol && range) {
-                const symbolText = document.getText(range);
-                const documentOffset = document.offsetAt(range.start);
-
-                let leftMatch: Range | undefined;
-                let rightMatch: Range | undefined;
-
-                if (symbolText.indexOf(symbolInformation.name) > -1) {
-                  const maxOffset = documentOffset + symbolText.length;
-                  let lookupOffset = documentOffset;
-                  while (lookupOffset < maxOffset) {
-                    const start = document.positionAt(lookupOffset);
-                    const wordRange = document.getWordRangeAtPosition(start);
-                    if (wordRange && document.getText(wordRange) == symbolInformation.name) {
-                      rightMatch = wordRange;
-                      break;
-                    } else {
-                      lookupOffset += symbolInformation.name.length;
-                    }
-                  }
-                } else {
-                  const minOffset = Math.max(documentOffset - symbolText.length, 0);
-                  let lookupOffset = documentOffset;
-                  while (lookupOffset > minOffset) {
-                    const start = document.positionAt(lookupOffset);
-                    const wordRange = document.getWordRangeAtPosition(start);
-                    if (wordRange && document.getText(wordRange) == symbolInformation.name) {
-                      leftMatch = wordRange;
-                      break;
-                    } else {
-                      lookupOffset -= symbolInformation.name.length;
-                    }
-                  }
-                }
-                let resultingRange: Range;
-                if (!leftMatch && !rightMatch) {
-                  resultingRange = range;
-                } else if (leftMatch && !rightMatch) {
-                  resultingRange = leftMatch;
-                } else if (!leftMatch && rightMatch) {
-                  resultingRange = rightMatch;
-                } else if (leftMatch && rightMatch) {
-                  resultingRange =
-                    documentOffset - document.offsetAt(leftMatch.start) <
-                    document.offsetAt(rightMatch.start) - documentOffset
-                      ? leftMatch
-                      : rightMatch;
-                } else {
-                  resultingRange = range;
-                }
-
-                var position = document.offsetAt(resultingRange.start);
-                if (!usedPositions[position]) {
-                  usedPositions[position] = 1;
+                const idSpan = symbolInformation.target;
+                const startOffset = document.offsetAt(idSpan.start);
+                if (!usedPositions[startOffset]) {
+                  usedPositions[startOffset] = 1;
+                  const siblings = peerRanges.get(
+                    `${symbolInformation.scope}:${symbolInformation.name}`,
+                  ) ?? [idSpan];
                   return new MethodReferenceLens(
-                    resultingRange,
+                    idSpan,
                     document.uri,
                     symbolInformation.name,
+                    siblings,
                   );
                 }
               }
@@ -317,10 +281,9 @@ export function activate(context: vscode.ExtensionContext) {
             var filteredLocations = locations;
             if (settings.excludeself) {
               filteredLocations = locations.filter((location) => {
-                const isSameDocument = codeLens.uri.toString() == location.uri.toString();
-                const isLocationOverlaps = codeLens.range.contains(location.range);
-                const overlapsWithOriginalSymbol = isSameDocument && isLocationOverlaps;
-                return !overlapsWithOriginalSymbol;
+                const sameDoc = codeLens.uri.toString() === location.uri.toString();
+                const hitsSelf = codeLens.selfRanges.some((r) => r.contains(location.range));
+                return !(sameDoc && hitsSelf);
               });
             }
 
